@@ -1,4 +1,4 @@
-"""Commandes : python -m shadow [discuter|web|travailler|entrainer|etat|pause|reprendre|valider|refuser]"""
+"""Commandes : python -m shadow [discuter|parler|web|travailler|entrainer|etat|pause|reprendre|valider|refuser]"""
 
 import argparse
 import sys
@@ -49,6 +49,23 @@ def discuter(s: Shadow) -> None:
             print("Shadow > " + s.discuter(ligne))
 
 
+def parler(s: Shadow) -> None:
+    """Le mode discussion rapide, avec le temps de chaque réponse : pratique pour juger le téléphone."""
+    print("Discussion rapide avec Shadow (ligne vide pour quitter).")
+    while True:
+        try:
+            ligne = input("\nAnthony > ").strip()
+        except (EOFError, KeyboardInterrupt):
+            ligne = ""
+        if not ligne:
+            return print()
+        debut = time.monotonic()
+        reponse, _, _ = s.converser(ligne)
+        if reponse is None:
+            reponse = "(vrai travail : à demander avec « python3 -m shadow discuter »)"
+        print(f"Shadow > {reponse}\n         ({time.monotonic() - debut:.0f} s, {s.cerveaux.dernier or 'aucun cerveau'})")
+
+
 def travailler(s: Shadow, une_fois: bool) -> None:
     verrou = Verrou(s.config.dossier / "travail.verrou")
     if not verrou.prendre():
@@ -71,6 +88,7 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="shadow", description="Shadow, l'agent maison.")
     c = p.add_subparsers(dest="commande")
     c.add_parser("discuter", help="discuter ici (par défaut)")
+    c.add_parser("parler", help="discussion rapide, un seul passage dans le modèle")
     c.add_parser("web", help="ouvrir la page web et travailler en fond")
     t = c.add_parser("travailler", help="traiter les consignes d'Aurum et les routines, sans page web")
     t.add_argument("--une-fois", action="store_true", help="vider la boîte de réception puis s'arrêter")
@@ -86,6 +104,8 @@ def main(argv=None) -> None:
 
     if a.commande in (None, "discuter"):
         discuter(s)
+    elif a.commande == "parler":
+        parler(s)
     elif a.commande == "web":
         from .web import creer_serveur
 

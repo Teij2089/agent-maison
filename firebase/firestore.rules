@@ -1,0 +1,134 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Règles communes à toutes les applications du projet Firebase liste-courses-867a9 :
+    // « Nos courses », « Nos recettes », « Notre frigo », « Mon Garage », « Bébé au quotidien »,
+    // « Budget mensuel », « Touge », « Cendrebrume » et « Parler à Shadow ».
+    // Ce fichier REMPLACE les règles publiées : il reprend à l'identique celles de
+    // heure-morte/cendrebrume/firestore.rules et ajoute seulement le bloc « shadow_chat » en bas.
+
+    // ---- Données familiales (inchangées) ----
+    // Tout vit sous /familles/<CODE>/… :
+    //   articles, memoire                    → liste de courses
+    //   recettes, photos                     → carnet de recettes
+    //   inventaire, habitudes, historique    → inventaire du frigo et des placards
+    //   garage                               → Mon Garage
+    //   bebe                                 → Bébé au quotidien
+    //   budget                               → Budget mensuel
+    // Il faut connaître le code pour lire ou écrire : impossible de lister les codes des autres.
+    match /familles/{code}/{collectionName}/{docId} {
+      allow read, write: if request.auth != null
+        && code.size() >= 6
+        && collectionName in ['articles', 'memoire', 'recettes', 'photos', 'inventaire', 'habitudes', 'historique', 'garage', 'bebe', 'budget'];
+    }
+
+    // ---- Touge : journal de bord des cols, entre potes ----
+    // Tout vit sous /groupes/<CODE>/touge/<id>, séparé des données familiales.
+    // Chaque document a un champ « type » : profil, col, run, sortie, photo, meta.
+    //  - cols, sorties, photos : tout membre du groupe peut ajouter, modifier, supprimer ;
+    //  - runs : seul leur auteur (un téléphone rattaché à son profil) peut les modifier ou supprimer ;
+    //  - profils : seul le pote lui-même peut modifier son profil ; un nouveau téléphone
+    //    peut seulement « se rattacher » à un profil (bouton « C'est moi »).
+    match /groupes/{code}/touge/{docId} {
+      function membre() {
+        return request.auth != null && code.size() >= 6;
+      }
+      function chemin(id) {
+        return /databases/$(database)/documents/groupes/$(code)/touge/$(id);
+      }
+      function auteurDuRun(d) {
+        return d.profilId is string
+          && exists(chemin(d.profilId))
+          && request.auth.uid in get(chemin(d.profilId)).data.uids;
+      }
+      function nouveau() { return request.resource.data; }
+
+      allow read: if membre();
+
+      allow create: if membre()
+        && nouveau().type in ['profil', 'col', 'run', 'sortie', 'photo', 'meta']
+        && (nouveau().type != 'profil'
+            || nouveau().uids == [request.auth.uid]
+            || nouveau().uids.size() == 0);
+
+      allow update: if membre()
+        && nouveau().type == resource.data.type
+        && (resource.data.type != 'run'
+            || (auteurDuRun(resource.data) && nouveau().profilId == resource.data.profilId))
+        && (resource.data.type != 'profil'
+            || request.auth.uid in resource.data.uids
+            || (nouveau().uids == resource.data.uids.concat([request.auth.uid])
+                && nouveau().diff(resource.data).affectedKeys().hasOnly(['uids', 'updatedAt'])));
+
+      allow delete: if membre()
+        && (resource.data.type != 'run' || auteurDuRun(resource.data))
+        && (resource.data.type != 'profil' || request.auth.uid in resource.data.uids);
+    }
+
+    // ---- Cendrebrume : jeu de rôle coopératif ----
+    // Tout vit sous /groupes/<CODE>/cendre/<id> :
+    //  - etat, meta : état de la partie, écrit par le téléphone hôte (n'importe quel membre) ;
+    //  - j_<uid>    : fiche de présence et choix d'un joueur, modifiable par lui seul.
+    match /groupes/{code}/cendre/{docId} {
+      function membre() {
+        return request.auth != null && code.size() >= 6;
+      }
+      allow read: if membre();
+      allow write: if membre()
+        && (docId in ['etat', 'meta'] || docId == 'j_' + request.auth.uid);
+    }
+
+    // ---- Parler à Shadow : la discussion entre Anthony et son agent maison (NOUVEAU) ----
+    // Tout vit sous /shadow_chat/<SALON>/…  Le salon est une empreinte du code d'accès (64 caractères) :
+    // le code lui-même n'est jamais écrit dans Firebase, et on ne peut pas lister les salons.
+    //  - messages : on ajoute, on ne modifie que le statut, on n'efface jamais ;
+    //  - etat     : l'état de Shadow, écrit par le pont (document « shadow ») ;
+    //  - avatar   : son image, en morceaux, écrite par le pont.
+    match /shadow_chat/{salon} {
+      function membre() {
+        return request.auth != null && salon.matches('^[0-9a-f]{64}$');
+      }
+      function nouveau() { return request.resource.data; }
+      function statutConnu() {
+        return nouveau().statut in ['envoye', 'recu', 'repondu', 'erreur', 'publie'];
+      }
+
+      match /messages/{id} {
+        allow read: if membre();
+        allow create: if membre()
+          && id.matches('^[a-z0-9-]{8,64}$')
+          && nouveau().keys().hasAll(['expediteur', 'texte', 'horodatage', 'statut', 'genre'])
+          && nouveau().keys().hasOnly(['expediteur', 'texte', 'horodatage', 'statut', 'genre', 'vocal', 'reponse_a'])
+          && nouveau().horodatage == request.time
+          && nouveau().texte is string
+          && nouveau().texte.size() > 0
+          && ((nouveau().expediteur == 'anthony'
+                && nouveau().statut == 'envoye'
+                && nouveau().texte.size() <= 6000
+                && nouveau().genre in ['auto', 'tache', 'pause', 'reprise'])
+              || (nouveau().expediteur == 'shadow'
+                && nouveau().statut == 'publie'
+                && nouveau().texte.size() <= 13000
+                && nouveau().genre in ['discussion', 'tache', 'accuse']));
+        allow update: if membre()
+          && nouveau().diff(resource.data).affectedKeys().hasOnly(['statut'])
+          && statutConnu();
+      }
+
+      match /etat/shadow {
+        allow read: if membre();
+        allow create, update: if membre()
+          && nouveau().keys().hasOnly(['etat', 'detail', 'maj', 'validations', 'avatar'])
+          && nouveau().maj == request.time;
+      }
+
+      match /avatar/{morceau} {
+        allow read: if membre();
+        allow create, update: if membre()
+          && morceau.matches('^[0-9]$')
+          && nouveau().keys().hasOnly(['genre', 'signature', 'donnees'])
+          && nouveau().donnees.size() <= 900000;
+      }
+    }
+  }
+}

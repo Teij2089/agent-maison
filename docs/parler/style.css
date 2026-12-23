@@ -1,0 +1,175 @@
+/* Parler à Shadow. Le jour dans la discussion, la totalité pendant l'appel. */
+@font-face{font-family:Bricolage;src:url(police/bricolage.woff2) format("woff2");font-weight:200 800;font-display:swap}
+
+:root{
+  color-scheme:light dark;
+  --ciel-haut:#dfe6f1;--ciel-bas:#f3efec;--surface:#fff;--encre:#161b2c;--doux:#566078;--trait:#cbd3e2;
+  --ombre-bulle:#1a2036;--ombre-texte:#edf0f8;--moi:#fff;
+  --braise:#a8501a;--rose:#c2354c;--voile:rgb(223 230 241/.88);
+  --etat:#6f7b95;
+}
+@media(prefers-color-scheme:dark){:root{
+  --ciel-haut:#0e1220;--ciel-bas:#171a2b;--surface:#1d2338;--encre:#e9ecf5;--doux:#98a3bd;--trait:#2d3551;
+  --ombre-bulle:#05070f;--ombre-texte:#e9ecf5;--moi:#303a5a;
+  --braise:#f3ae78;--rose:#f27f90;--voile:rgb(14 18 32/.88);
+}}
+/* La nuit de l'éclipse, la même quel que soit le thème : ciel profond, horizon encore allumé tout autour. */
+.nuit{
+  color-scheme:dark;--encre:#eef0f7;--doux:#a5aec6;--trait:#3a4463;--surface:rgb(255 255 255/.07);--braise:#ffb880;--rose:#ff8d9b;
+  color:var(--encre);
+  background:
+    radial-gradient(140% 34% at 50% 108%,rgb(255 160 92/.6),rgb(214 96 84/.26) 42%,transparent 74%),
+    linear-gradient(#070a15,#0f1529 52%,#26294a 84%,#4b3a54);
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{height:100%;overflow:hidden;overscroll-behavior:none}
+body{margin:0;height:100%;font:400 17px/1.45 Bricolage,system-ui,sans-serif;font-optical-sizing:auto;color:var(--encre);
+  background:linear-gradient(var(--ciel-haut),var(--ciel-bas)) fixed}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
+:focus-visible{outline:3px solid var(--braise);outline-offset:3px}
+h1,h2,h3,p,ul,ol{margin:0}
+.rond{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none;transition:background .2s,color .2s,transform .12s}
+.rond:active,.plein:active{transform:scale(.94)}
+.plein{min-height:52px;padding:0 26px;border-radius:26px;background:var(--encre);color:var(--ciel-haut);font-weight:600;transition:transform .12s,opacity .2s}
+.plein:disabled{opacity:.55}
+.nuit .plein{background:#f4efe8;color:#12172a}
+
+/* --- Première ouverture --- */
+#entree{height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;padding:24px max(24px,env(safe-area-inset-right)) max(36px,env(safe-area-inset-bottom));overflow:auto}
+.astre{position:relative;display:grid;place-items:center;min-height:0;width:100%;container-type:size}
+.astre canvas{width:min(100cqw,100cqh,460px);aspect-ratio:1;grid-area:1/1}
+.astre img{width:calc(min(100cqw,100cqh,460px)*.45);aspect-ratio:1;border-radius:50%;object-fit:cover;grid-area:1/1}
+#form-code{display:grid;gap:10px;width:min(100%,360px);text-align:center}
+#form-code h1{font-size:52px;line-height:1;letter-spacing:-.035em;font-weight:700;margin-bottom:12px}
+#form-code label{font-weight:600}
+#code{min-height:56px;border-radius:18px;border:1.5px solid var(--trait);background:var(--surface);text-align:center;font-size:21px;letter-spacing:.08em;text-transform:uppercase;width:100%;padding:0 12px}
+#code::placeholder{color:var(--doux);opacity:.6}
+#aide-code{color:var(--doux);font-size:15px}
+#erreur-code{color:var(--rose);font-size:15px;min-height:1.45em}
+
+/* --- La discussion --- */
+#discussion{height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;max-width:780px;margin:auto;position:relative}
+header{display:flex;align-items:center;gap:2px;padding:max(8px,env(safe-area-inset-top)) 10px 8px 12px}
+.identite{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;border-radius:28px;min-height:56px}
+.nom{display:grid;min-width:0}
+.nom strong{font-size:22px;line-height:1.1;font-weight:700;letter-spacing:-.02em}
+#etat{color:var(--doux);font-size:14px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lecture[aria-pressed=true]{color:var(--braise)}
+.rond.appel{background:var(--ombre-bulle);color:#fff;margin-left:6px;box-shadow:0 0 0 1.5px rgb(255 255 255/.75),0 0 16px 1px color-mix(in srgb,var(--braise) 42%,transparent)}
+#bandeau{grid-row:2;margin:0 12px 6px;padding:10px 14px;border-radius:14px;background:color-mix(in srgb,var(--rose) 13%,var(--surface));font-size:15px}
+
+/* Shadow en petit : la même éclipse, sans puce graphique. */
+.petit-astre{position:relative;width:46px;height:46px;flex:none;border-radius:50%;display:block;margin:4px;view-transition-name:shadow}
+.petit-astre i{position:absolute;inset:0;border-radius:50%}
+.petit-astre .halo{background:radial-gradient(circle at 50% 38%,#262d47,#0a0d18 72%);box-shadow:0 0 0 1.5px #fff,0 0 13px 3px var(--lueur,#a9b9e6);transition:box-shadow .8s}
+.petit-astre .yeux{inset:auto;left:50%;top:41%;width:4.5px;height:10px;margin:-5px 0 0 -8.5px;border-radius:3px;background:#f7f4ec;box-shadow:12.5px 0 #f7f4ec;animation:clin 5.5s infinite;transition:height .4s,margin .4s}
+.petit-astre .diamant{opacity:0;transition:opacity .5s;animation:tour 2.8s linear infinite paused}
+.petit-astre .diamant::before{content:"";position:absolute;left:50%;top:-4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#fff;box-shadow:0 0 8px 3px #ffdcae}
+.petit-astre img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+[data-etat=reflexion] .petit-astre .diamant,[data-etat=travail] .petit-astre .diamant{opacity:1;animation-play-state:running}
+[data-etat=travail] .petit-astre{--lueur:#ffc793}[data-etat=travail] .petit-astre .diamant{animation-duration:6s}
+[data-etat=bloque] .petit-astre{--lueur:#ffb06a}
+[data-etat=pause] .petit-astre,[data-etat=absent] .petit-astre{--lueur:transparent}
+[data-etat=pause] .yeux,[data-etat=absent] .yeux{height:2px!important;margin-top:0!important;animation:none!important}
+[data-etat=absent] .petit-astre{opacity:.72}
+@keyframes clin{0%,95%,100%{transform:none}97.5%{transform:scaleY(.1)}}
+@keyframes tour{to{transform:rotate(-360deg)}}
+
+#fil{grid-row:3;overflow:auto;overscroll-behavior:contain;padding:14px 14px 10px;display:flex;flex-direction:column;gap:3px;outline-offset:-3px;scrollbar-width:thin;
+  mask:linear-gradient(transparent,#000 14px calc(100% - 10px),transparent)}
+#fil>:first-child{margin-top:auto}
+.jour,.note{align-self:center;color:var(--doux);font-size:14px;padding:12px 0 6px;text-align:center}
+.message{display:grid;max-width:min(86%,560px);align-self:flex-start;justify-items:start;margin-top:9px}
+.message.moi{align-self:flex-end;justify-items:end}
+.message.suite{margin-top:0}
+.bulle{padding:10px 15px 11px;border-radius:22px;background:var(--ombre-bulle);color:var(--ombre-texte);border-bottom-left-radius:7px;overflow-wrap:anywhere;user-select:text}
+.moi .bulle{background:var(--moi);color:var(--encre);border-radius:22px 22px 7px 22px;white-space:pre-wrap;box-shadow:0 1px 2px rgb(22 27 44/.08)}
+.accuse .bulle{background:none;color:var(--encre);box-shadow:inset 0 0 0 1.5px var(--trait)}
+.bulle>*+*{margin-top:.55em}
+.bulle ul,.bulle ol{padding-left:1.25em}.bulle li+li{margin-top:.25em}
+.bulle code{font:.9em ui-monospace,monospace;background:rgb(255 255 255/.12);padding:.1em .35em;border-radius:5px}
+.bulle a{color:inherit;text-underline-offset:3px}
+.bulle strong{font-weight:650}
+.pied{display:flex;align-items:center;gap:6px;color:var(--doux);font-size:13px;min-height:24px;padding:0 6px}
+.pied svg{width:17px;height:17px}
+.pied button{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 8px;margin:0 -4px;border-radius:12px;font-weight:600}
+.pied .rate{color:var(--rose)}
+.message.neuf{animation:arrivee .34s cubic-bezier(.2,.8,.3,1)}
+@keyframes arrivee{from{opacity:0;transform:translateY(10px)}}
+
+/* Pendant qu'il réfléchit : un anneau d'éclipse et son diamant, avec le temps qui passe. */
+#attente{display:flex;align-items:center;gap:12px;color:var(--doux);font-size:15px;margin:10px 4px 4px;font-variant-numeric:tabular-nums}
+#attente i{width:26px;height:26px;border-radius:50%;background:var(--ombre-bulle);box-shadow:0 0 0 1.5px color-mix(in srgb,var(--doux) 60%,transparent);position:relative;animation:tour 2.8s linear infinite}
+#attente i::before{content:"";position:absolute;left:50%;top:-4px;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:#ffe9cf;box-shadow:0 0 7px 3px #ffb871}
+#attente.travail i{animation-duration:6s}
+
+#accueil{margin:auto;display:grid;justify-items:center;text-align:center;gap:6px;width:100%;padding-bottom:12px}
+#accueil .astre{height:min(46vh,340px)}
+#accueil h2{font-size:32px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance}
+#accueil p{color:var(--doux);max-width:32ch;text-wrap:balance}
+
+#descendre{position:absolute;right:16px;bottom:150px;background:var(--surface);box-shadow:0 3px 14px rgb(10 14 30/.2)}
+#saisie{grid-row:4;margin:4px 10px max(10px,env(safe-area-inset-bottom));padding:6px;border-radius:28px;background:var(--surface);box-shadow:0 1px 0 rgb(255 255 255/.5) inset,0 6px 26px rgb(28 38 72/.13)}
+@media(prefers-color-scheme:dark){#saisie{box-shadow:0 0 0 1px var(--trait)}}
+#saisie:focus-within{box-shadow:0 0 0 2px color-mix(in srgb,var(--braise) 65%,transparent),0 6px 26px rgb(28 38 72/.13)}
+#texte{display:block;width:100%;resize:none;border:0;background:none;outline:0;padding:11px 13px 7px;min-height:44px;max-height:34dvh;field-sizing:content;line-height:1.4}
+#texte::placeholder{color:var(--doux)}
+.outils{display:flex;align-items:center;gap:4px}
+.pastille{display:inline-flex;align-items:center;gap:0;min-height:40px;padding:0 14px;border-radius:20px;color:var(--doux);font-size:15px;font-weight:500;margin-right:auto;transition:background .2s,color .2s}
+.pastille svg{width:0;height:18px;stroke-width:2.5;transition:width .2s,margin .2s}
+.pastille[aria-pressed=true]{background:color-mix(in srgb,var(--braise) 16%,transparent);color:var(--braise);font-weight:600}
+.pastille[aria-pressed=true] svg{width:18px;margin-right:6px}
+.envoi{background:var(--encre);color:var(--ciel-haut)}
+.envoi:disabled{background:none;color:var(--doux);opacity:.6;cursor:default}
+#dicter.actif{background:var(--braise);color:var(--ciel-haut);animation:souffle 1.6s ease-in-out infinite}
+@keyframes souffle{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--braise) 22%,transparent)}}
+
+/* --- L'appel --- */
+dialog{border:0;color:var(--encre);padding:0}
+#appel{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:max(20px,env(safe-area-inset-top)) 24px max(34px,env(safe-area-inset-bottom));overflow:hidden}
+#appel[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto 5.7em auto;justify-items:center;text-align:center}
+#appel::backdrop{background:#070a15}
+#appel .astre{view-transition-name:shadow}
+.titre-appel{display:grid;justify-items:center}
+.titre-appel strong{font-size:26px;line-height:1.15;letter-spacing:-.025em;font-weight:700}
+#duree{color:var(--doux);font-variant-numeric:tabular-nums;font-size:16px}
+#phase{min-height:1.2em;font-size:25px;line-height:1.2;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
+#sous-titre{color:#c8cede;margin-top:8px;max-width:34ch;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;font-size:17px;line-height:1.4}
+#sous-titre.shadow{color:#fff3e6;justify-content:flex-start}
+.commandes{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:min(100%,360px);margin-top:18px}
+.commandes .rond{width:60px;height:60px;justify-self:center;background:#a92b41;color:#fff}
+.commandes .rond svg{width:29px;height:29px}
+#parler{position:relative;width:108px;height:108px;border-radius:50%;display:grid;place-items:center;background:rgb(8 11 22/.55);color:#fff;box-shadow:inset 0 0 0 2px rgb(255 226 196/.55);transition:background .35s,color .35s,box-shadow .35s}
+#parler svg{width:42px;height:42px;stroke-width:1.6}
+#parler i{position:absolute;inset:0;border-radius:50%;pointer-events:none}
+[data-phase=ecoute] #parler{background:#ffe6cb;color:#1a1420;box-shadow:0 0 44px 6px rgb(255 176 104/.5)}
+[data-phase=ecoute] #parler i{animation:onde 2.2s ease-out infinite;box-shadow:0 0 0 2px #ffd3a3}
+@keyframes onde{from{opacity:.8}to{opacity:0;transform:scale(1.48)}}
+
+/* Le passage du jour à la nuit : l'avatar du bandeau grandit jusqu'au centre du ciel. */
+::view-transition-group(shadow){animation-duration:.6s;animation-timing-function:cubic-bezier(.3,.7,.1,1)}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.5s}
+
+/* --- La fiche --- */
+#fiche{width:min(100%,520px);max-width:none;margin:auto auto 0;border-radius:30px 30px 0 0;background:var(--ciel-bas);padding:26px 22px max(24px,env(safe-area-inset-bottom));max-height:88dvh;overflow:auto}
+#fiche[open]{display:grid;gap:14px;animation:monte .3s cubic-bezier(.2,.8,.3,1)}
+#fiche::backdrop{background:rgb(7 10 21/.5)}
+@keyframes monte{from{transform:translateY(40px);opacity:0}}
+#fiche h2{font-size:32px;line-height:1;letter-spacing:-.03em}
+#fiche h3{font-size:17px;font-weight:650}
+#fiche-etat{color:var(--doux)}
+#fiche section{display:grid;gap:6px;padding-top:14px;border-top:1px solid var(--trait)}
+.ligne{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;min-height:48px}
+.ligne select{min-height:44px;width:100%;border-radius:14px;border:1px solid var(--trait);background:var(--surface);padding:0 12px}
+.ligne input{accent-color:var(--braise);width:100%;min-height:44px}
+.discret{min-height:46px;text-align:left;font-weight:600;color:var(--braise);justify-self:start}
+
+canvas.sans-dessin{border-radius:50%;scale:.46;background:#0a0d18;box-shadow:0 0 0 3px #fff,0 0 90px 24px #a9b9e6}
+
+@media(min-width:781px){#fil{padding-inline:24px}#fiche{margin:auto;border-radius:30px}}
+@media(max-height:560px){#appel[open]{grid-template-rows:auto minmax(0,1fr) auto 3em auto}#parler{width:80px;height:80px}}
+@media(prefers-reduced-motion:reduce){*,::before,::after,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}}

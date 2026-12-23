@@ -22,6 +22,11 @@ from .validation import Validations
 SUITE_EMAILS = 600  # secondes pendant lesquelles on peut rebondir sur des e-mails lus
 
 
+def _est_un_travail(c) -> bool:
+    """Un message d'Anthony à traiter avec la méthode complète."""
+    return c.champs.get("mode", "").lower().replace("â", "a") == "tache"
+
+
 class Shadow:
     def __init__(self, config, cerveaux=None, outils=None):
         self.config = config
@@ -33,7 +38,8 @@ class Shadow:
         self.validations = Validations(d / "validations", self.journal, self._annoncer_demande)
         self.registre = Registre(config, self.journal, self.memoire, self.validations, outils)
         self.cerveaux = cerveaux or creer_selecteur(config, self.journal, self.masquer)
-        self.agent = Agent(config, self.cerveaux, self.memoire, self.journal, self.registre, self.en_pause)
+        self.agent = Agent(config, self.cerveaux, self.memoire, self.journal, self.registre, self.en_pause,
+                           self._repondre_entre_deux)
         self.routines = Routines(d)
         self.fichier_pause = d / "pause"
         self.fichier_conversation = d / "conversation.jsonl"
@@ -43,6 +49,8 @@ class Shadow:
         self._reprise = 0.0
         self._attente = 60
         self._occupe = False
+        self._sert_reception = False  # True dans le seul processus qui traite reception/
+        self._en_aparte = False
         self.preparer()
 
     def preparer(self) -> None:
@@ -95,16 +103,17 @@ class Shadow:
                     continue
         return entrees
 
-    def _historique(self) -> tuple[list[dict], bool]:
+    def _historique(self, maxi: int = 0, sans_prive: bool = False) -> tuple[list[dict], bool]:
         """Les derniers échanges. Ceux qui citent des e-mails disparaissent après dix minutes."""
+        maxi = maxi or self.config.max_historique
         entrees = self.conversation(30)
-        suite = any(e.get("emails_lus") and time.time() - e.get("t", 0) < SUITE_EMAILS for e in entrees)
+        suite = not sans_prive and any(e.get("emails_lus") and time.time() - e.get("t", 0) < SUITE_EMAILS for e in entrees)
         messages, taille = [], 0
         for e in reversed(entrees):
             if e.get("prive") and not suite:
                 continue
             taille += len(e["texte"])
-            if taille > self.config.max_historique:
+            if taille > maxi:
                 break
             messages.insert(0, {"role": "user" if e["qui"] == "Anthony" else "assistant", "content": e["texte"]})
         while messages and messages[0]["role"] != "user":
@@ -124,24 +133,47 @@ class Shadow:
         texte = texte.strip()
         if not texte:
             return ""
-        historique, prive = self._historique()
+        nom = f"anthony-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}"
+        return self._discuter(nom, texte, difficile, "anthony")[0]
+
+    def _discuter(self, nom, texte, difficile, origine, sans_prive=False) -> tuple[str, bool, bool]:
+        """Mode tâche : la méthode complète. Renvoie (réponse, réussi, contient des e-mails)."""
+        historique, prive = self._historique(sans_prive=sans_prive)
         self.dire("Anthony", texte, prive=prive)
         ctx = self.contexte(prive=prive, externe_lu=prive, liens=set(self._liens))
-        nom = f"anthony-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}"
+        reponse, reussi = self._essayer(lambda: self._executer(nom, texte, difficile, ctx, origine, historique))
+        self.dire("Shadow", reponse, prive=ctx.prive, emails_lus=ctx.emails_lus)
+        self._etat_repos()
+        return self.masquer(reponse), reussi, ctx.prive
+
+    def converser(self, texte: str, vocal: bool = False, nom: str = "discussion") -> tuple[str | None, bool, bool]:
+        """Mode discussion : un seul passage dans le modèle, sans plan, sans outil, sans relecture.
+
+        Même retour que _discuter ; la réponse est None si le message demande un vrai travail.
+        """
+        historique, prive = self._historique(self.config.max_historique_discussion, not self.config.pont_emails)
+        ctx = self.contexte(prive=prive)
+        self.canal.etat("en cours", nom, "je réfléchis", genre="discussion")
+        reponse, reussi = self._essayer(lambda: self.agent.converser(texte, ctx, historique, vocal))
+        if reponse is not None:
+            self.dire("Anthony", texte, prive=prive)
+            self.dire("Shadow", reponse, prive=prive)
+        self._etat_repos()
+        return reponse, reussi, prive
+
+    def _essayer(self, travail) -> tuple[str | None, bool]:
+        """Anthony attend une réponse : un échec se dit en français, il ne se tait pas."""
         try:
             if self.en_pause():
                 raise EnPause
-            reponse = self._executer(nom, texte, difficile, ctx, "anthony", historique)
+            return travail(), True
         except EnPause:
-            reponse = "Je suis en pause. Relance-moi quand tu veux."
+            return "Je suis en pause. Relance-moi quand tu veux.", False
         except AucunCerveau as e:
-            reponse = f"Je ne peux pas réfléchir pour l'instant, aucun cerveau ne répond ({e})."
+            return f"Je ne peux pas réfléchir pour l'instant, aucun cerveau ne répond ({e}).", False
         except Exception as e:
             self.journal.noter("panne", f"discussion : {type(e).__name__} {e}")
-            reponse = f"J'ai eu une panne ({type(e).__name__}). C'est noté dans mon journal."
-        self.dire("Shadow", reponse, prive=ctx.prive, emails_lus=ctx.emails_lus)
-        self._etat_repos()
-        return self.masquer(reponse)
+            return f"J'ai eu une panne ({type(e).__name__}). C'est noté dans mon journal.", False
 
     # --- Exécution commune (Anthony, Aurum, routines) ---
 
@@ -171,7 +203,7 @@ class Shadow:
             self._liens |= ctx.liens
             if len(self._liens) > 3000:
                 self._liens.clear()
-        if origine != "anthony":
+        if origine not in ("anthony", "discussion"):
             self.canal.deposer(nom, "compte-rendu", r.complet(), resultat="terminé", cerveau=r.cerveau)
         return r.complet()
 
@@ -201,9 +233,18 @@ class Shadow:
 
     def travailler_une_fois(self) -> bool:
         """Traite une consigne ou une routine. Renvoie True si quelque chose a été fait."""
-        if self.en_pause() or time.monotonic() < self._reprise:
+        self._sert_reception = True
+        if self.en_pause():
             return False
-        consigne = next(iter(self.canal.consignes()), None)
+        consignes = self.canal.consignes()
+        # Anthony attend devant son téléphone : ses messages passent avant le travail de fond.
+        message = min((c for c in consignes if c.type == "discussion"), key=_est_un_travail, default=None)
+        if message:
+            self._traiter_discussion(message)
+            return True
+        if time.monotonic() < self._reprise:
+            return False
+        consigne = next(iter(consignes), None)
         if consigne:
             self._traiter_consigne(consigne)
             return True
@@ -212,6 +253,53 @@ class Shadow:
             self._traiter_routine(routine)
             return True
         return False
+
+    # --- Discussion par fichiers (l'application « Parler à Shadow », par pont.py) ---
+
+    def _traiter_discussion(self, c) -> None:
+        travail = _est_un_travail(c)
+        if not c.texte:
+            reponse, reussi, prive = "Ton message est arrivé vide.", False, False
+        elif travail:
+            reponse, reussi, prive = self._discuter(
+                c.nom, c.texte, c.difficile, "discussion", sans_prive=not self.config.pont_emails)
+        else:
+            reponse, reussi, prive = self.converser(c.texte, est_oui(c.champs.get("vocal", "")), c.nom)
+            if reponse is None:
+                # C'est un vrai travail : la consigne reste dans la boîte, en mode tâche.
+                self.journal.noter("discussion", f"{c.nom} demande un vrai travail")
+                ecrire(c.fichier, f"---\ntype: discussion\nmode: tache\n---\n{c.texte}\n")
+                self.canal.deposer(c.nom, "accuse", "Ça, c'est un vrai travail : je m'y mets. "
+                                   "Je te réponds ici dès que j'ai fini.")
+                return
+        if reussi:
+            self._reprise = 0  # le cerveau répond : inutile de faire patienter les autres tâches
+        self._rendre_reponse(c.nom, reponse, "tache" if travail else "discussion", reussi, prive)
+        self.canal.archiver(c)
+
+    def _rendre_reponse(self, nom, texte, genre, reussi=True, prive=False) -> None:
+        self.canal.deposer(nom, "reponse", texte, mode=genre, resultat="terminé" if reussi else "échec",
+                           prive="oui" if prive else "non")
+
+    def _repondre_entre_deux(self) -> None:
+        """Entre deux étapes d'une longue tâche, Shadow répond à Anthony s'il lui parle."""
+        if not self._sert_reception or self._en_aparte:
+            return
+        self._en_aparte = True
+        try:
+            etat = None
+            for _ in range(3):
+                messages = [c for c in self.canal.consignes() if c.type == "discussion" and not _est_un_travail(c)]
+                if not messages or self.en_pause():
+                    break
+                etat = etat or self.canal.lire_etat()
+                self._traiter_discussion(messages[0])
+            if etat:
+                self.canal.etat("en cours", etat.get("tache", ""), etat.get("detail", ""))
+        except Exception as e:  # un aparté raté ne doit pas faire tomber la tâche
+            self.journal.noter("panne", f"aparté : {type(e).__name__} {e}")
+        finally:
+            self._en_aparte = False
 
     def _patienter(self, nom: str, erreur) -> None:
         """Aucun cerveau : la tâche reste en attente et on réessaie de moins en moins souvent."""
@@ -280,8 +368,10 @@ class Shadow:
             if not ctx.actions:
                 ecrire(fichier, contenu)
             raise
-        if fiche["origine"] in ("anthony", "routine"):
+        if fiche["origine"] in ("anthony", "discussion", "routine"):
             self.dire("Shadow", reponse, prive=ctx.prive, emails_lus=ctx.emails_lus)
+        if fiche["origine"] == "discussion":
+            self._rendre_reponse(fiche["nom"], reponse, "tache", prive=ctx.prive)
 
     def _traiter_routine(self, texte: str) -> None:
         nom = f"routine-{time.strftime('%Y%m%d-%H%M')}"
