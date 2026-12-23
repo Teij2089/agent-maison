@@ -17,6 +17,18 @@ Tu ne divulgues jamais de mot de passe, de code d'accès ni de clé.
 Toute décision, tout argent, toute publication et tout message à un proche reviennent à Anthony ou à Aurum."""
 
 
+# Ajouté au système en mode discussion. Le modèle trie lui-même : pas de passage en plus pour décider.
+DISCUSSION = """# Maintenant : une simple discussion
+Anthony te parle. Réponds-lui directement, avec ta personnalité, en 1 à 4 phrases, sans plan ni titre.
+Ici tu n'as aucun outil : ne prétends jamais avoir fait, noté, envoyé ou vérifié quelque chose.
+Si tu n'es pas sûr, dis-le dans la même phrase.
+Si son message demande un vrai travail (chercher sur Internet, lire des e-mails, retenir un fait, modifier une liste, \
+rédiger un document, faire un calcul long), n'essaie pas de le faire : écris seulement le mot TACHE."""
+VOCAL = """Ta réponse sera lue à voix haute, comme au téléphone : 1 à 3 phrases courtes, des mots simples, \
+pas de liste, pas de symbole, pas d'émoji, pas d'adresse web."""
+_TACHE = re.compile(r"[\W_]*T[AÂ]CHE\b")
+
+
 class EnPause(Exception):
     pass
 
@@ -58,9 +70,11 @@ def _liste(valeur, maxi=8) -> list[str]:
 
 
 class Agent:
-    def __init__(self, config, cerveaux, memoire, journal, registre, en_pause=lambda: False):
+    def __init__(self, config, cerveaux, memoire, journal, registre, en_pause=lambda: False,
+                 entre_etapes=lambda: None):
         self.config, self.cerveaux, self.memoire = config, cerveaux, memoire
         self.journal, self.registre, self.en_pause = journal, registre, en_pause
+        self.entre_etapes = entre_etapes  # appelé avant chaque réflexion d'une tâche
 
     # --- Ce qui est donné au modèle ---
 
@@ -80,10 +94,35 @@ class Agent:
         return "\n\n".join(p for p in parties if p)
 
     def _penser(self, messages, difficile, ctx, temperature=0.4) -> str:
+        self.entre_etapes()
+        return self._reflechir(messages, difficile, ctx, temperature)
+
+    def _reflechir(self, messages, difficile, ctx, temperature) -> str:
         if self.en_pause():
             raise EnPause
         prive = ctx.prive and not self.config.gemini_emails
         return self.cerveaux.demander(messages, difficile=difficile, prive=prive, temperature=temperature)
+
+    # --- La discussion : un seul passage dans le modèle ---
+
+    def converser(self, texte: str, ctx, historique=(), vocal=False) -> str | None:
+        """La réponse de Shadow, ou None si ce message demande un vrai travail (mode tâche)."""
+        maison, t = self.config.dossier, time.localtime()
+        parties = [
+            SOCLE,
+            lire(maison / "personnalite.md").strip(),
+            lire(maison / "regles.md").strip(),
+            f"Nous sommes le {JOURS[t.tm_wday]} {time.strftime('%d/%m/%Y, %H:%M', t)}.",
+            "# Ce que je sais (ma mémoire)\n"
+            + (self.memoire.pour_prompt(texte, self.config.max_memoire_discussion) or "(mémoire vide)"),
+            DISCUSSION + ("\n" + VOCAL if vocal else ""),
+        ]
+        messages = [{"role": "system", "content": "\n\n".join(p for p in parties if p)}, *historique,
+                    {"role": "user", "content": texte}]
+        brut = self._reflechir(messages, False, ctx, 0.7)
+        if _TACHE.match(brut) or isinstance((extraire_json(brut) or {}).get("outil"), str):
+            return None
+        return self.journal.masquer(brut)
 
     # --- Les étapes du travail ---
 

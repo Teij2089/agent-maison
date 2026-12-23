@@ -21,11 +21,24 @@ La page est sur http://127.0.0.1:8765. Tant que cette commande tourne, Shadow tr
 | Commande | Effet |
 |---|---|
 | `python3 -m shadow` | discuter dans le terminal |
+| `python3 -m shadow parler` | discussion rapide, avec le temps de chaque réponse |
+| `python3 pont.py` | relier l'application « Parler à Shadow » |
 | `python3 -m shadow travailler` | consignes et routines, sans page web |
 | `python3 -m shadow entrainer exercices.md` | mode entraînement |
 | `python3 -m shadow etat` / `pause` / `reprendre` | état, pause, relance |
 | `python3 -m shadow valider ID` / `refuser ID` | répondre à une demande |
 | `python3 -m unittest` | lancer les tests |
+
+## Parler à Shadow depuis le téléphone
+
+L'application d'Anthony est dans [`docs/parler/`](docs/parler/README.md) : discussion, dictée, voix et mode appel. Elle passe par Firebase et `pont.py`, sans ouvrir la machine d'Aurum. Installation et limites : [`docs/parler/README.md`](docs/parler/README.md).
+
+Shadow a deux façons de répondre :
+
+- **Discussion** : un seul passage dans le modèle, sans plan, sans outil et sans relecture. Il garde sa personnalité, sa mémoire et le fil récent.
+- **Tâche** : la méthode complète, inchangée. Si un message de discussion demande un vrai travail, Shadow le dit et passe en mode tâche.
+
+La page locale et `python3 -m shadow discuter` restent en mode tâche.
 
 ## Le cerveau du téléphone
 
@@ -71,6 +84,7 @@ Résume ce texte : …
 | `type` | Autres champs | Effet |
 |---|---|---|
 | `tache` (par défaut) | `difficile: oui` | rend `envoi/<nom>.compte-rendu.md` |
+| `discussion` | `mode: tache`, `vocal: oui` | message d'Anthony (déposé par `pont.py`) ; rend `envoi/<nom>.reponse.md`, et `.accuse.md` s'il devient une tâche |
 | `reponse` | `tache: <nom>` | répond à `envoi/<nom>.question.md` et relance la tâche |
 | `validation` | `id: …`, `decision: oui` ou `non` | répond à `envoi/validation-<id>.demande.md` |
 | `entrainement` | | le texte est le fichier d'exercices ; rend `envoi/<nom>.resultats.md` |
@@ -96,7 +110,8 @@ Remplir les réglages `SHADOW_IMAP_…` (pour Gmail : un mot de passe d'applicat
 ## Limites connues
 
 - Jamais essayé avec le vrai téléphone, une vraie clé Gemini, une vraie boîte mail ni la vraie recherche web : les tests utilisent de faux services.
-- Chaque réponse demande plusieurs passages dans le modèle (plan, travail, vérification) : sur téléphone, compter de l'attente.
+- En mode tâche, chaque réponse demande plusieurs passages dans le modèle (plan, travail, vérification) : sur téléphone, compter de l'attente.
+- En mode discussion, la réponse n'est pas relue : plus rapide, mais une erreur n'est pas rattrapée.
 - La relecture est faite par le même modèle : elle réduit les erreurs, sans les supprimer.
 - La pause agit entre deux étapes ; elle ne coupe pas une réflexion déjà lancée.
 - La recherche lit la page publique de DuckDuckGo, qui peut la bloquer ; Wikipédia sert alors de secours.

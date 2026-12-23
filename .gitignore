@@ -17,3 +17,7 @@
 __pycache__/
 *.pyc
 .venv/
+
+# Outils de test
+node_modules/
+*-debug.log

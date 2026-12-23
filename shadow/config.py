@@ -49,6 +49,8 @@ class Config:
     web_hote: str = "127.0.0.1"
     web_port: int = 8765
     web_code: str = field(default="", repr=False)
+    chat_code: str = field(default="", repr=False)
+    pont_emails: bool = False
     imap_hote: str = ""
     imap_utilisateur: str = ""
     imap_mot_de_passe: str = field(default="", repr=False)
@@ -58,6 +60,9 @@ class Config:
     max_historique: int = 5000
     max_resultat_outil: int = 6000
     max_etapes: int = 8
+    # En discussion, on donne moins à relire au modèle : c'est ce qui rend la réponse rapide.
+    max_memoire_discussion: int = 2500
+    max_historique_discussion: int = 3000
 
     def __post_init__(self):
         self.dossier = Path(self.dossier).expanduser()
@@ -82,13 +87,15 @@ class Config:
             web_hote=e("SHADOW_WEB_HOTE", "127.0.0.1"),
             web_port=int(e("SHADOW_WEB_PORT", "8765")),
             web_code=e("SHADOW_WEB_CODE"),
+            chat_code=e("SHADOW_CHAT_CODE"),
+            pont_emails=e("SHADOW_PONT_EMAILS").lower() in ("oui", "1", "true"),
             imap_hote=e("SHADOW_IMAP_HOTE"),
             imap_utilisateur=e("SHADOW_IMAP_UTILISATEUR"),
             imap_mot_de_passe=e("SHADOW_IMAP_MOT_DE_PASSE"),
         )
 
     def secrets(self) -> list[str]:
-        return [s for s in (self.phone_cle, self.gemini_cle, self.web_code, self.imap_mot_de_passe) if s]
+        return [s for s in (self.phone_cle, self.gemini_cle, self.web_code, self.chat_code, self.imap_mot_de_passe) if s]
 
     def fichier_avatar(self) -> Path | None:
         """L'image réglée par SHADOW_AVATAR, sinon « avatar.* » dans le dossier de données."""
