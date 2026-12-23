@@ -1,0 +1,19 @@
+# Données de famille : jamais dans le dépôt
+/maison/
+/memoire/
+/journal/
+/partage/
+/dossier-maison/
+
+# Secrets et réglages locaux
+.env
+.env.*
+!.env.exemple
+
+# Avatar fourni localement par Aurum
+/avatar.*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
